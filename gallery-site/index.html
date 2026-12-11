@@ -62,6 +62,20 @@
   }
   .chip:hover{border-color:var(--gold);color:var(--ink)}
   .chip.on{background:rgba(201,169,97,.15);border-color:var(--gold);color:var(--gold2)}
+  .stylebar{display:flex;gap:10px;justify-content:center;margin:0 0 18px}
+  .style-chip{
+    flex:1 1 0;max-width:220px;height:44px;border-radius:8px;cursor:pointer;
+    background:rgba(201,169,97,.06);border:1px solid rgba(201,169,97,.4);color:var(--ink2);
+    font-size:14px;font-family:inherit;letter-spacing:.12em;transition:all .18s;
+  }
+  .style-chip:hover{border-color:var(--gold);color:var(--ink)}
+  .style-chip.on{background:rgba(201,169,97,.22);border-color:var(--gold);color:#fff6e2;
+    box-shadow:0 0 14px rgba(201,169,97,.3)}
+  .tile.none{cursor:default}
+  .tile.none:hover{transform:none;border-color:var(--line);box-shadow:none}
+  .nonebox{position:absolute;inset:0;display:grid;place-items:center;background:#efe9dc;color:#1a1408;
+    font-size:11px;line-height:1.5;text-align:center;padding:8px}
+  .tile.none .meta{background:linear-gradient(180deg,transparent,rgba(8,10,14,.88))}
   .count{margin-left:auto;font-size:12px;color:var(--ink3);white-space:nowrap}
 
   /* ── 分区 ── */
@@ -179,6 +193,8 @@
     <div class="stats" id="stats"></div>
   </header>
 
+  <div class="stylebar" id="stylebar"></div>
+
   <div class="toolbar">
     <input class="search" id="search" type="search" placeholder="搜索角色名…" autocomplete="off">
     <div class="chips" id="chips"></div>
@@ -210,7 +226,7 @@
   </div>
 </div>
 
-<script src="./gallery-data.js?v=6c70ca3c"></script>
+<script src="./gallery-data.js?v=20261212"></script>
 <script>
 (function(){
   'use strict';
@@ -234,6 +250,30 @@
     '共 <b>' + D.rows.length + '</b> 位角色 · <b>' + total + '</b> 张立绘';
 
   var filter = 'all', kw = '';
+  /* 2026-12-10：画风2 全方面下架，站点只剩画风1 / 画风3。数据里的 styles[2] 不再引用。 */
+  var style = 1;
+  var stylebar = document.getElementById('stylebar');
+  [1, 3].forEach(function (st) {
+    var b = document.createElement('button');
+    b.className = 'style-chip' + (st === 1 ? ' on' : '');
+    b.textContent = '画风' + st;
+    b.onclick = function () {
+      style = st;
+      [].forEach.call(stylebar.children, function (c) { c.classList.remove('on'); });
+      b.classList.add('on');
+      render();
+    };
+    stylebar.appendChild(b);
+  });
+  function picsOf(r) {
+    var idx = (r.styles && r.styles[style]) || [];
+    return idx.map(function (i) { return r.pics[i]; }).filter(Boolean);
+  }
+  function firstStyleOf(r) {
+    var order = [1, 3];
+    for (var i = 0; i < order.length; i++) { var st = order[i]; if (r.styles && r.styles[st] && r.styles[st].length) return st; }
+    return 0;
+  }
   var chips = document.getElementById('chips');
   var FILTERS = [
     {k:'all',  t:'全部'},
@@ -287,8 +327,15 @@
   /* ★ 一个人只占一个格子：她名下的几张立绘合成一叠，点开在弹层里翻。
      （曾做成「一张图一个格子」⇒ 司幽怜出现 3 次，作者当场指出。） */
   function tileHTML(r){
-    var n = r.pics.length;
-    return '<button class="tile' + (n>1 ? ' stack' : '') + '" data-n="' + encodeURIComponent(r.name) + '">' +
+    var pcs = picsOf(r), n = pcs.length;
+    if (!n) {
+      var fs = firstStyleOf(r);
+      return '<div class="tile none" data-n="' + encodeURIComponent(r.name) + '">' +
+               '<div class="nonebox"><span>仅画风' + (fs || '?') + '有立绘</span></div>' +
+               '<span class="meta"><span class="nm">' + r.name + '</span></span>' +
+             '</div>';
+    }
+    return '<button class="tile' + (n>1 ? ' stack' : '') + '" data-n="' + encodeURIComponent(r.name) + '" data-style="' + style + '">' +
              '<div class="ph">载入中…</div>' +
              '<img alt="' + r.name + ' 立绘">' +
              (n>1 ? '<span class="tag">' + n + ' 张立绘</span>' : '') +
@@ -297,6 +344,14 @@
                (n>1 ? '<span class="no">点开翻看</span>' : '') +
              '</span>' +
            '</button>';
+  }
+
+  function sortStyle(rows){
+    return rows.slice().sort(function(x,y){
+      var px = picsOf(x).length ? 0 : 1, py = picsOf(y).length ? 0 : 1;
+      if (px !== py) return px - py;
+      return x.name.localeCompare(y.name, 'zh');
+    });
   }
 
   function render(){
@@ -308,7 +363,7 @@
       rows.forEach(function(r){
         g += tileHTML(r);
         shown++;
-        shownPics += r.pics.length;
+        shownPics += picsOf(r).length;
       });
       return '<div class="grid">' + g + '</div>';
     }
@@ -319,13 +374,13 @@
     }
 
     /* 本卡角色 */
-    var a = MAIN.filter(match);
+    var a = sortStyle(MAIN.filter(match));
     if (a.length && filter !== 'dlc'){
-      html += section('本卡角色', a.length + ' 位 / ' + a.reduce(function(n,r){return n+r.pics.length;},0) + ' 张', grid(a));
+      html += section('本卡角色', a.length + ' 位 / ' + a.reduce(function(n,r){return n+picsOf(r).length;},0) + ' 张', grid(a));
     }
 
     /* DLC：按包分组，包名按工程里四大包的顺序 */
-    var b = DLC.filter(match);
+    var b = sortStyle(DLC.filter(match));
     if (b.length && filter !== 'main'){
       var byPkg = {};
       b.forEach(function(r){ var k = r.pkg || '其他'; (byPkg[k] = byPkg[k] || []).push(r); });
@@ -337,12 +392,12 @@
         return '<div class="group"><p class="group-title">' + k + ' · ' + byPkg[k].length + ' 位</p>' +
                grid(byPkg[k]) + '</div>';
       }).join('');
-      html += section('DLC 角色', b.length + ' 位 / ' + b.reduce(function(n,r){return n+r.pics.length;},0) + ' 张 · 需在卡内开启对应 DLC', inner);
+      html += section('DLC 角色', b.length + ' 位 / ' + b.reduce(function(n,r){return n+picsOf(r).length;},0) + ' 张 · 需在卡内开启对应 DLC', inner);
     }
 
     if (!shown) html = '<div class="empty">没找到匹配的角色，换个关键词试试</div>';
     main.innerHTML = html;
-    document.getElementById('count').textContent = '显示 ' + shown + ' 位 · ' + shownPics + ' 张';
+    document.getElementById('count').textContent = '画风' + style + ' · 显示 ' + shown + ' 位 · ' + shownPics + ' 张';
 
     /* 每人只挂一张封面（她的第 1 张），懒加载 37 张即可 */
     var imgs = main.querySelectorAll('.tile img');
@@ -353,7 +408,7 @@
         if (!e.isIntersecting) return;
         var img = e.target, tile = img.closest('.tile');
         var r = byName[decodeURIComponent(tile.dataset.n)];
-        var p = r && r.pics[0];
+        var p = r && picsOf(r)[0];
         if (p && !img.src) bindImg(img, p);
         io.unobserve(img);
       });
@@ -362,11 +417,11 @@
       if (io) io.observe(img);
       else {
         var t = img.closest('.tile'), r = byName[decodeURIComponent(t.dataset.n)];
-        if (r) bindImg(img, r.pics[0]);
+        if (r) bindImg(img, picsOf(r)[0]);
       }
     });
 
-    main.querySelectorAll('.tile:not(.broken)').forEach(function(t){
+    main.querySelectorAll('.tile:not(.broken):not(.none)').forEach(function(t){
       t.addEventListener('click',function(){ openLB(decodeURIComponent(t.dataset.n), 0); });
     });
   }
@@ -377,8 +432,9 @@
   function rowByName(n){ for (var i=0;i<D.rows.length;i++) if (D.rows[i].name===n) return D.rows[i]; return null; }
   function showAt(i){
     var r = rowByName(curName); if (!r) return;
-    curIdx = Math.max(0, Math.min(r.pics.length-1, i));
-    var p = r.pics[curIdx], tried = false;
+    var pcs = picsOf(r); if (!pcs.length) return;
+    curIdx = Math.max(0, Math.min(pcs.length-1, i));
+    var p = pcs[curIdx], tried = false;
     lbImg.classList.remove('ready');
     lbImg.onerror = function(){
       if (!tried && p.fallback){ tried = true; lbImg.src = p.fallback; }
@@ -402,13 +458,13 @@
     }
     lbImg.alt = r.name + ' 立绘 ' + (curIdx+1);
     document.getElementById('lbName').textContent = r.name;
-    document.getElementById('lbIdx').textContent = (curIdx+1) + ' / ' + r.pics.length;
+    document.getElementById('lbIdx').textContent = (curIdx+1) + ' / ' + pcs.length;
     document.getElementById('lbPrev').disabled = curIdx===0;
-    document.getElementById('lbNext').disabled = curIdx===r.pics.length-1;
+    document.getElementById('lbNext').disabled = curIdx===pcs.length-1;
     var th = document.getElementById('lbThumbs');
     th.innerHTML = '';
-    if (r.pics.length>1){
-      r.pics.forEach(function(pp,j){
+    if (pcs.length>1){
+      pcs.forEach(function(pp,j){
         var t = document.createElement('img');
         t.src = pp.thumb || pp.url; t.className = j===curIdx?'on':'';
         t.onclick = function(){ showAt(j); };
